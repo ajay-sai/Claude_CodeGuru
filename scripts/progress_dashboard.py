@@ -15,7 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Tuple
 
-# ANSI colors
+# ANSI colors (work on Windows with colorama or newer terminals)
 class Colors:
     HEADER = '\033[95m'
     BLUE = '\033[94m'
@@ -26,6 +26,14 @@ class Colors:
     PURPLE = '\033[95m'
     END = '\033[0m'
     BOLD = '\033[1m'
+
+# Simple text symbols (no emojis for Windows compatibility)
+SYMBOLS = {
+    "working": "▶",
+    "complete": "✓",
+    "waiting": "⏳",
+    "elapsed": "⏱",
+}
 
 # Expected files per phase
 PHASE_FILES = {
@@ -197,15 +205,20 @@ def get_estimated_time_remaining() -> str:
     now = time.time()
     elapsed_minutes = (now - START_TIME) / 60
     if elapsed_minutes < 1:
-        return "Calculating..."
+        return "[Calculating...]"
 
     rate = progress_pct / elapsed_minutes  # % per minute
     if rate < 0.1:
-        return "Stalled or early stage"
+        return "[Stalled or early stage]"
 
     remaining_pct = 100 - progress_pct
     est_minutes = remaining_pct / rate if rate > 0 else 0
-    return f"~{int(est_minutes)} minutes remaining"
+    hours = int(est_minutes // 60)
+    mins = int(est_minutes % 60)
+    if hours > 0:
+        return f"[~{hours}h {mins}m remaining]"
+    else:
+        return f"[~{mins}m remaining]"
 
 def render_dashboard():
     """Render the full dashboard"""
@@ -217,7 +230,7 @@ def render_dashboard():
 
     # Header with time
     elapsed = time.time() - START_TIME
-    print(f"⏱️  Elapsed: {int(elapsed//60)}m {int(elapsed%60)}s")
+    print(f"{SYMBOLS['elapsed']} Elapsed: {int(elapsed//60)}m {int(elapsed%60)}s")
     print(f"📁 Total files: {get_total_project_files()} Python files")
     print(f"📊 Overall progress: {sum(calculate_phase_progress().values())/len(PHASE_FILES):.1f}%")
     print(f"⏳ {get_estimated_time_remaining()}\n")
@@ -240,7 +253,9 @@ def render_dashboard():
         else:
             color = Colors.RED
 
-        print(f"  {color}{bar}{Colors.END} {phase}: {pct:5.1f}%")
+        # Truncate phase name for display
+        phase_display = phase.split(' - ')[0] if ' - ' in phase else phase
+        print(f"  {color}{bar}{Colors.END} {phase_display}: {pct:5.1f}%")
 
     print()
 
@@ -249,15 +264,15 @@ def render_dashboard():
     agent_activity = get_agent_activity()
     for agent, phase in AGENT_PHASES.items():
         if agent in agent_activity:
-            status = f"{Colors.GREEN}● Working{Colors.END} - {agent_activity[agent]}"
+            status = f"{Colors.GREEN}{SYMBOLS['working']} Working{Colors.END} - {agent_activity[agent]}"
         else:
             # Check if phase files exist
             phase_name = phase.split(' - ')[0]
             phase_complete = any(phase_name in p and calculate_phase_progress()[p] >= 95 for p in PHASE_FILES.keys())
             if phase_complete:
-                status = f"{Colors.GREEN}✓ Complete{Colors.END}"
+                status = f"{Colors.GREEN}{SYMBOLS['complete']} Complete{Colors.END}"
             else:
-                status = f"{Colors.YELLOW}⏳ Waiting/Planning{Colors.END}"
+                status = f"{Colors.YELLOW}{SYMBOLS['waiting']} Waiting/Planning{Colors.END}"
 
         print(f"  {Colors.PURPLE}{agent:25s}{Colors.END} {status}")
         print(f"     {Colors.BLUE}Phase: {phase}{Colors.END}")
@@ -280,8 +295,11 @@ def render_dashboard():
     current_minutes = elapsed / 60
     for time_min, milestone in TIMELINE:
         if time_min > current_minutes:
-            time_str = f"+{time_min}m" if time_min < 60 else f"+{time_min//60}h {time_min%60}m"
-            print(f"  {Colors.GREEN}{time_str:8s}{Colors.END} {milestone}")
+            if time_min < 60:
+                time_str = f"[+{int(time_min)}m]"
+            else:
+                time_str = f"[+{int(time_min//60)}h {int(time_min%60)}m]"
+            print(f"  {Colors.CYAN}{time_str:12s}{Colors.END} {milestone}")
             if time_min > current_minutes + 30:
                 break
 
